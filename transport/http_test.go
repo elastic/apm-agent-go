@@ -661,6 +661,27 @@ func TestMajorServerVersion(t *testing.T) {
 			assert.Equal(t, uint32(8), version, fmt.Sprintf("iteration %d", i))
 		}
 	})
+	t.Run("path_prefix", func(t *testing.T) {
+		for _, prefix := range []string{"/apm_server", "/apm_server/", "/a/b"} {
+			t.Run(prefix, func(t *testing.T) {
+				paths := make(chan string, 1)
+				srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+					paths <- r.URL.Path
+					rw.WriteHeader(200)
+					rw.Write([]byte(`{"version":"8.1.0"}`))
+				}))
+				defer srv.Close()
+
+				transport := newTransport(t, srv.URL+prefix)
+				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+				defer cancel()
+
+				version := transport.MajorServerVersion(ctx, true)
+				assert.Equal(t, uint32(8), version)
+				assert.Equal(t, strings.TrimSuffix(prefix, "/")+"/", <-paths)
+			})
+		}
+	})
 	t.Run("concurrent", func(t *testing.T) {
 		var count uint32
 		srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {

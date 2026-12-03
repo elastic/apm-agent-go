@@ -583,9 +583,7 @@ func (t *HTTPTransport) MajorServerVersion(ctx context.Context, refreshStale boo
 // locally when the operation succeeds.
 func (t *HTTPTransport) refreshMajorServerVersion(ctx context.Context) uint32 {
 	srvURL := t.intakeURLs[atomic.LoadInt32(&t.urlIndex)]
-	u := *srvURL
-	u.Path, u.RawPath = "", ""
-	req := requestWithContext(ctx, t.newRequest("GET", urlWithPath(&u, "/")))
+	req := requestWithContext(ctx, t.newRequest("GET", serverRootURL(srvURL)))
 	req.Header = t.rootHeaders
 	res, err := t.Client.Do(req)
 	if err != nil {
@@ -617,6 +615,18 @@ func (t *HTTPTransport) newRequest(method string, url *url.URL) *http.Request {
 		Host:       url.Host,
 	}
 	return req
+}
+
+// serverRootURL returns the URL of the APM Server root endpoint, given one
+// of the intake URLs. Any path prefix the server URL was configured with
+// (for example when the server sits behind a reverse proxy) is preserved.
+func serverRootURL(intakeURL *url.URL) *url.URL {
+	u := *intakeURL
+	u.Path = strings.TrimSuffix(u.Path, intakePath) + "/"
+	if u.RawPath != "" {
+		u.RawPath = strings.TrimSuffix(u.RawPath, intakePath) + "/"
+	}
+	return &u
 }
 
 func urlWithPath(url *url.URL, p string) *url.URL {
